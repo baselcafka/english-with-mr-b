@@ -161,6 +161,27 @@ select:focus,input:focus{outline:2px solid #b6e7e0;outline-offset:1px}
 .wk .b span{display:block;font-size:.78rem;color:var(--muted)}
 .wk.mile{background:#f6fffd;border-color:#bfe7e1}
 .monthsplit{font-size:.75rem;color:var(--teal-deep);margin:14px 0 2px;font-weight:800;letter-spacing:.3px}
+/* week -> lesson buttons */
+.wk .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+.wk .wgo{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;font-weight:800;
+  color:var(--teal-deep);background:var(--teal-soft);border:1px solid #b6e7e0;
+  border-radius:999px;padding:6px 12px;text-decoration:none;line-height:1.4}
+.wk .wgo:active{background:#d3efeb}
+.wk .wgo.alt{color:#4b32a8;background:var(--violet-soft);border-color:#d9d0ff}
+/* level chips (plan -> level lesson lists) */
+.lvlchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.lvlchips a{display:inline-flex;align-items:center;gap:7px;background:#fff;border:1.5px solid var(--line);
+  border-radius:12px;padding:8px 12px;font-weight:800;font-size:.82rem;color:var(--ink);text-decoration:none}
+.lvlchips a .code{font-family:Georgia,serif;font-weight:800;color:#fff;background:var(--teal);
+  border-radius:7px;padding:1px 8px;font-size:.74rem}
+.lvlchips a[data-k="A0"] .code{background:#ff9f43}
+.lvlchips a[data-k="A1"] .code{background:#0f9b8e}
+.lvlchips a[data-k="A2"] .code{background:#22b573}
+.lvlchips a[data-k="B1"] .code{background:#3b82f6}
+.lvlchips a[data-k="B2"] .code{background:#7c5cff}
+.lvlchips a[data-k="C1"] .code{background:#e0457b}
+.lvlchips a[data-k="C2"] .code{background:#f4694c}
+.planstart{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 4px}
 
 /* curriculum */
 details.lvl{background:#fff;border:1px solid var(--line);border-radius:14px;margin:10px 0;overflow:hidden;box-shadow:var(--shadow)}
@@ -187,6 +208,7 @@ details.lvl[open]>summary{border-bottom:1px solid var(--line);background:#fbfffe
 .lessonitem.done .dot{background:var(--ok);border-color:var(--ok)}
 .lessonitem a{color:var(--ink);font-weight:700;flex:1}
 .lessonitem .go{color:var(--teal);font-size:.8rem}
+.lessonitem a .muted{display:block;font-size:.76rem;line-height:1.5;margin-top:1px}
 
 /* lesson */
 .lhead{background:linear-gradient(150deg,#e6faf6,#f4fbff 60%,#fff8e6);border:1px solid #d9f0ea;
@@ -1814,9 +1836,9 @@ function buildPlan(from, to, months, hpw){
   var seq = [], startIdx = fi + 1;
   for(var i=Math.max(0,startIdx); i<=ti; i++){
     var lk = LEVELS[i].k;
-    (TOPICS[lk] || []).forEach(function(t){ seq.push({lvl:lk, t:t.t, can:t.can}); });
+    (TOPICS[lk] || []).forEach(function(t, ix){ seq.push({lvl:lk, ti:ix, t:t.t, can:t.can}); });
   }
-  if(!seq.length) seq.push({lvl:to, t:"تثبيت المستوى", can:"تراجع وتقوية اللي عندك"});
+  if(!seq.length) seq.push({lvl:to, ti:-1, t:"تثبيت المستوى", can:"تراجع وتقوية اللي عندك"});
 
   var rows = [], used = {}, lastIdx = -1;
   for(var w=1; w<=weeks; w++){
@@ -1834,7 +1856,7 @@ function buildPlan(from, to, months, hpw){
       : (phase === "drill" ? "استخدم القاعدة في كلام مسموع 10 دقايق + 20 تمرين"
                            : "اختبار قصير على الموضوع + راجع غلطاتك");
     var endOfMonth = (w % 4 === 0) || w === weeks;
-    rows.push({w:w, lvl:s.lvl, t:s.t, can:s.can, hours:hpw, mile:endOfMonth, month:Math.ceil(w/4),
+    rows.push({w:w, lvl:s.lvl, ti:s.ti, t:s.t, can:s.can, hours:hpw, mile:endOfMonth, month:Math.ceil(w/4),
                phase:phase, phaseAr:phaseAr, task:task});
   }
   var skipped = [];
@@ -1857,6 +1879,63 @@ function doneCount(){ return Object.keys(S.done||{}).length; }
 function lexCount(){ var n=0; (window.LEX||[]).forEach(function(f){ n += f.w.length; }); return n; }
 function lexUnique(){ var s={}; (window.LEX||[]).forEach(function(f){ f.w.forEach(function(p){ s[p[0].toLowerCase()]=1; }); }); return Object.keys(s).length; }
 function spkBtn(text){ return '<button class="spk" data-say="'+esc(text)+'" aria-label="اسمع النطق">🔊</button>'; }
+
+/* ---------- topic -> lessons map (drives the buttons inside the plan) ----------
+   كل مستوى: مصفوفة بنفس ترتيب TOPICS[المستوى]. كل خَانة فيها ids الدروس
+   اللي بتغطي الموضوع ده. خانة فاضية = مفيش درس مخصوص للموضوع (تدريب/استماع)،
+   والزرار وقتها بيفتح دروس المستوى كلها. */
+var LESSON_MAP = {
+  A0: [["a0-01","a0-02","a0-03"], ["a0-04"], [], ["a0-05","a0-06"]],
+  A1: [["a1-01","a1-02"], ["a1-04"], ["a1-03","a1-05"], ["a1-02"], ["a1-08"],
+       ["a1-06","a1-07"], ["a1-10"], ["a1-05"], ["a2-05"], []],
+  A2: [["a2-01","a2-02"], ["a2-03"], ["a2-04"], ["a2-06"], [], [],
+       ["a2-07"], ["a2-08"], ["a2-10"], []],
+  B1: [["b1-01"], ["b1-02"], ["b1-03"], ["b1-04"], ["b1-05"], ["b1-08"], ["b1-09"], [], [], []],
+  B2: [["b2-01"], ["b2-02"], ["b2-03"], ["b2-04"], ["b2-07"], [], ["b2-08"], [], []],
+  C1: [["c1-02"], ["c1-01","c1-03"], ["c1-04"], ["c1-06"], [], [], ["c1-05"], []],
+  C2: [["c2-01"], ["c2-02"], [], ["c2-05"], ["c2-06"], []]
+};
+function lessonById(id){
+  var ls = window.LESSONS || [];
+  for(var i=0;i<ls.length;i++){ if(ls[i].id === id) return ls[i]; }
+  return null;
+}
+function topicLessons(lvl, ti){
+  var m = (LESSON_MAP[lvl] || [])[ti];
+  if(!m || !m.length) return [];
+  return m.map(lessonById).filter(function(x){ return !!x; });
+}
+function topicIdxOf(lvl, t){
+  var tp = TOPICS[lvl] || [];
+  for(var i=0;i<tp.length;i++){ if(tp[i].t === t) return i; }
+  return -1;
+}
+function levelLessons(k){
+  return (window.LESSONS || []).filter(function(x){ return x.lvl === k; });
+}
+function weekLink(r){
+  var ti = (typeof r.ti === "number") ? r.ti : topicIdxOf(r.lvl, r.t);
+  var ls = ti < 0 ? [] : topicLessons(r.lvl, ti);
+  if(ls.length === 1) return {href:"#/lesson/"+ls[0].id, label:"افتح الدرس", more:"", alt:false};
+  if(ls.length > 1) return {href:"#/topic/"+r.lvl+"/"+ti, label:"دروس الأسبوع", more:" ("+ls.length+")", alt:true};
+  return {href:"#/level/"+r.lvl, label:"دروس المستوى "+r.lvl, more:"", alt:false};
+}
+function lessonRowsHtml(ls){
+  var h = '';
+  ls.forEach(function(x){
+    var dn = S.done[x.id] ? " done" : "";
+    h += '<div class="lessonitem'+dn+'"><span class="dot">✓</span>'
+       + '<a href="#/lesson/'+x.id+'">'+esc(x.ta)+' <span class="muted">'+esc(x.t)+'</span></a>'
+       + '<span class="go">›</span></div>';
+  });
+  return h;
+}
+function backBar(x){
+  var h = '<div class="row" style="margin:12px 0 0">';
+  if(S.plan) h += '<a class="btn ghost" href="#/plan">→ رجوع للخطة</a>';
+  h += '<a class="btn ghost" href="#/level/'+x.lvl+'">دروس المستوى '+x.lvl+'</a></div>';
+  return h;
+}
 
 /* ---------- views ---------- */
 function viewHome(){
@@ -2031,6 +2110,13 @@ function planOut(p){
   };
   h += '<div class="verdict '+vclass+'"><b>'+goal+' في '+p.months+' شهر — '+(p.hpw)+' ساعة أسبوعيًا</b>'+msgs[p.verdict]+'</div>';
 
+  var first = p.rows && p.rows[0];
+  if(first){
+    var fl = weekLink(first);
+    h += '<div class="planstart"><a class="btn" href="'+fl.href+'">ابدأ من الأسبوع 1 ←</a>'
+       + '<a class="btn ghost" href="#/curriculum">كل المنهج</a></div>';
+  }
+
   if(p.skipped && p.skipped.length){
     h += '<div class="note-box" style="margin-bottom:12px"><b>حاجات هتتخطاها في المدة دي:</b> '
        + p.skipped.slice(0,8).map(function(s){ return esc(s.t); }).join('، ')
@@ -2044,20 +2130,35 @@ function planOut(p){
       lastMonth = r.month;
       h += '</div><div class="monthsplit">الشهر '+r.month+'</div><div class="weeks">';
     }
+    var wk = weekLink(r);
     h += '<div class="wk'+(r.mile?" mile":"")+'"><div class="n">'+r.w+'</div><div class="b">'
        + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
        + '<b style="flex:1;min-width:120px">'+esc(r.t)+'</b>'
        + '<span class="tag lvl" style="font-size:.62rem">'+r.lvl+' · '+esc(r.phaseAr||"")+'</span></div>'
        + '<span>تكون قادر: '+esc(r.can)+'</span>'
        + '<span>'+esc(r.task||"")+'</span>'
-       + '<span>'+r.hours+' ساعة + مراجعة كلمات الأسبوع</span></div></div>';
+       + '<span>'+r.hours+' ساعة + مراجعة كلمات الأسبوع</span>'
+       + '<div class="acts"><a class="wgo'+(wk.alt?" alt":"")+'" href="'+wk.href+'">'+esc(wk.label)+wk.more+' ←</a></div>'
+       + '</div></div>';
   });
   h += '</div>';
+
+  var li0 = p.from === "pre" ? 0 : Math.max(0, lvIdx(p.from));
+  var li1 = lvIdx(p.to);
+  if(li1 < 0) li1 = LEVELS.length - 1;
+  var chips = '';
+  for(var li=li0; li<=li1; li++){
+    var lk = LEVELS[li].k;
+    chips += '<a href="#/level/'+lk+'" data-k="'+lk+'"><span class="code">'+lk+'</span>'+esc(LEVELS[li].ar)+'</a>';
+  }
+  h += '<div class="card"><h3>دروس المستويات اللي في خطتك</h3>'
+     + '<p class="muted" style="font-size:.84rem">كل زرار بيفتح كل دروس المستوى. وجنب كل أسبوع فوق زرار بيفتح درسه على طول.</p>'
+     + '<div class="lvlchips">'+chips+'</div></div>';
 
   h += '<div class="card"><h3>حاجات مهمة</h3>'
      + '<p style="font-size:.88rem">• الأرقام دي مبنية على تقديرات معروفة لساعات الوصول لكل مستوى (A1 حوالي 90 ساعة، A2 حوالي 200، B1 حوالي 380، B2 حوالي 600، C1 حوالي 820، C2 حوالي 1050) — ناقص اللي انت خده فعلًا.</p>'
      + '<p style="font-size:.88rem">• الساعات دي مذاكرة مركّزة (قراءة + استماع + كلام + كتابة)، مش وقت مفتوح على الموقع.</p>'
-     + '<p style="font-size:.88rem">• كل أسبوع: ذاكر الدرس من «المنهج»، وجمع 10 كلمات جديدة من «المعجم» في مجالك، واتكلم بصوت عالي 10 دقايق.</p>'
+     + '<p style="font-size:.88rem">• كل أسبوع: دوس على زرار الدرس اللي جنبه، وجمع 10 كلمات جديدة من «المعجم» في مجالك، واتكلم بصوت عالي 10 دقايق.</p>'
      + '</div>';
   return h;
 }
@@ -2080,7 +2181,7 @@ function viewCurriculum(){
       ls.forEach(function(x){
         var dn = S.done[x.id] ? " done" : "";
         h += '<div class="lessonitem'+dn+'"><span class="dot">✓</span>'
-           + '<a href="#/lesson/'+x.id+'">'+esc(x.ta)+' <span class="muted" style="font-weight:400">· '+esc(x.t)+'</span></a>'
+           + '<a href="#/lesson/'+x.id+'">'+esc(x.ta)+' <span class="muted">'+esc(x.t)+'</span></a>'
            + '<span class="go">›</span></div>';
       });
     } else {
@@ -2096,7 +2197,7 @@ function viewCurriculum(){
 function viewLesson(id){
   var x = (window.LESSONS||[]).filter(function(y){ return y.id===id; })[0];
   if(!x) return '<div class="card"><h3>الدرس مش موجود</h3><a href="#/curriculum">ارجع للمنهج</a></div>';
-  var h = '<div class="lhead"><div class="meta">'+x.lvl+' · درس '+(x.n||"")+'</div>'
+  var h = backBar(x) + '<div class="lhead"><div class="meta">'+x.lvl+' · درس '+(x.n||"")+'</div>'
         + '<h2>'+esc(x.ta)+'</h2>'
         + '<div class="en" style="color:#0a7d72;font-size:.95rem">'+esc(x.t)+'</div>'
         + '<p style="font-size:.88rem;margin-top:8px;margin-bottom:0">'+esc(x.goal)+'</p></div>';
@@ -2135,6 +2236,49 @@ function viewLesson(id){
      + (dn?"خلصت الدرس ده ✓ (اضغط للتراجع)":"علّم الدرس كمكتمل")+'</button>'
      + '<div class="row" style="margin:12px 0"><a class="btn ghost" href="#/curriculum">كل المنهج</a>'
      + '<a class="btn ghost" href="#/plan">خطتي</a></div>';
+  return h;
+}
+
+/* one level: full list of its lessons */
+function viewLevel(k){
+  var l = LEVELS.filter(function(x){ return x.k === k; })[0];
+  if(!l) return '<div class="card"><h3>المستوى مش موجود</h3><a href="#/curriculum">ارجع للمنهج</a></div>';
+  var ls = levelLessons(k);
+  var tp = TOPICS[k] || [];
+  var h = '<div class="lhead"><div class="meta">مستوى '+k+'</div>'
+        + '<h2>'+esc(l.ar)+'</h2>'
+        + '<p style="font-size:.88rem;margin-top:8px;margin-bottom:0">'+ls.length+' درس'
+        + (l.hours ? (' · حوالي '+l.hours+' ساعة تراكمية') : ' · نقطة البداية') + '</p></div>';
+  if(tp.length){
+    h += '<div class="card"><h3>المستوى ده بيغطي</h3><ul style="margin:0;padding-inline-start:20px;font-size:.88rem">'
+       + tp.map(function(t){ return '<li style="margin-bottom:6px">'+esc(t.t)+'</li>'; }).join('')
+       + '</ul></div>';
+  }
+  h += '<div class="card"><h3>دروس المستوى '+k+'</h3>'
+     + (ls.length ? lessonRowsHtml(ls) : '<p class="muted" style="font-size:.86rem">دروس المستوى ده لسه مش مكتوبة.</p>')
+     + '</div>';
+  h += '<div class="row" style="margin:12px 0">'
+     + (S.plan ? '<a class="btn ghost" href="#/plan">→ رجوع للخطة</a>' : '')
+     + '<a class="btn ghost" href="#/curriculum">كل المنهج</a></div>';
+  return h;
+}
+
+/* one topic of one level: the lessons that cover it (opened from the plan) */
+function viewTopic(lvl, ti){
+  ti = parseInt(ti, 10);
+  var tp = (TOPICS[lvl] || [])[ti];
+  if(!tp) return '<div class="card"><h3>الموضوع مش موجود</h3><a href="#/plan">ارجع للخطة</a></div>';
+  var ls = topicLessons(lvl, ti);
+  var h = '<div class="lhead"><div class="meta">من خطتك · '+lvl+'</div>'
+        + '<h2>'+esc(tp.t)+'</h2>'
+        + '<p style="font-size:.88rem;margin-top:8px;margin-bottom:0">تكون قادر: '+esc(tp.can)+'</p></div>';
+  h += '<div class="card"><h3>دروس الموضوع ده</h3>'
+     + (ls.length ? lessonRowsHtml(ls)
+                  : '<p class="muted" style="font-size:.86rem">الموضوع ده تدريب مش قاعدة، فمفيش درس مخصوص ليه. ابدأ من دروس المستوى.</p>')
+     + '</div>';
+  h += '<div class="row" style="margin:12px 0">'
+     + (S.plan ? '<a class="btn ghost" href="#/plan">→ رجوع للخطة</a>' : '')
+     + '<a class="btn ghost" href="#/level/'+lvl+'">دروس المستوى '+lvl+'</a></div>';
   return h;
 }
 
@@ -2242,7 +2386,7 @@ function viewProgress(){
 }
 
 /* ---------- My Tree: real study time → growth ---------- */
-var STUDY_PAGES = {lesson:1, test:1, lexicon:1, curriculum:1};
+var STUDY_PAGES = {lesson:1, test:1, lexicon:1, curriculum:1, level:1, topic:1};
 var SEC_PER_STEP = 30*60;   // 30 minutes of real study = one 10% step
 var STEPS_PER_TREE = 10;    // 10 steps = one full tree
 var act = {last:0, page:"home", timer:null, dirty:0};
@@ -2377,10 +2521,13 @@ function route(){
   else if(page === "progress") html = viewProgress();
   else if(page === "tree") html = viewTree();
   else if(page === "lesson") html = viewLesson(parts[1]);
+  else if(page === "level") html = viewLevel(parts[1]);
+  else if(page === "topic") html = viewTopic(parts[1], parts[2]);
   else html = viewHome();
   app.innerHTML = html + '<footer>صُنع لـ <span class="en">Mr. B</span> · كل حاجة بتشتغل جوه المتصفح</footer>';
   document.querySelectorAll("nav.tabs a").forEach(function(a){
-    a.classList.toggle("on", a.getAttribute("data-t") === page || (page==="lesson" && a.getAttribute("data-t")==="curriculum"));
+    a.classList.toggle("on", a.getAttribute("data-t") === page
+      || ((page==="lesson" || page==="level" || page==="topic") && a.getAttribute("data-t")==="curriculum"));
   });
   lvlPill();
   act.page = page;
